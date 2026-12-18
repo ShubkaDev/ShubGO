@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.ShubGO" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/shubgo_background</item>
+        <item name="android:statusBarColor">@color/shubgo_background</item>
+        <item name="android:navigationBarColor">@color/shubgo_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <color name="shubgo_background">#FF0B1020</color>
+</resources>

@@ -1,0 +1,34 @@
+[package]
+name = "shubgo_core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "ShubGO Rust core façade: UniFFI contract, session manager, batch pipeline dispatcher"
+
+[lib]
+name = "shubgo_core"
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[dependencies]
+anyhow = "1.0"
+base64 = "0.22"
+log = "0.4"
+mime_guess = "2.0"
+rand = "0.9"
+shubgo_fast = { path = "../shubgo_fast" }
+shubgo_quickshare = { path = "../shubgo_quickshare" }
+shubgo_viewer = { path = "../shubgo_viewer" }
+shubgo_web = { path = "../shubgo_web" }
+thiserror = "2.0"
+tokio = { version = "1.43", features = ["rt", "rt-multi-thread", "net", "sync", "time", "macros"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+uniffi = { version = "0.29" }

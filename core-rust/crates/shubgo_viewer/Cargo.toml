@@ -1,0 +1,22 @@
+[package]
+name = "shubgo_viewer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "ShubGO local viewer engines: file kind detection, text streaming, syntax highlighting and document/archive conversion"
+
+[lib]
+name = "shubgo_viewer"
+
+[dependencies]
+anyhow = "1.0"
+calamine = "0.40"
+flate2 = "1"
+once_cell = "1.20"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+serde = { version = "1.0", features = ["derive"] }
+sevenz-rust = "0.6"
+syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "default-themes", "regex-fancy"] }
+tar = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }

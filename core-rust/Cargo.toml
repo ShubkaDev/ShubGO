@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/shubgo_core",
+    "crates/shubgo_fast",
+    "crates/shubgo_quickshare",
+    "crates/shubgo_web",
+    "crates/shubgo_viewer",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

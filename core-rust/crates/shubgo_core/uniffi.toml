@@ -1,0 +1,4 @@
+[bindings.kotlin]
+package_name = "ru.shubka.shubgo.core.ffi"
+cdylib_name = "shubgo_core"
+android = true

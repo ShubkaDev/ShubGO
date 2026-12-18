@@ -1,0 +1,12 @@
+*.iml
+.gradle/
+.idea/
+.kotlin/
+build/
+app/build/
+core-rust/target/
+local.properties
+keystore.properties
+*.log
+.DS_Store
+*.apk

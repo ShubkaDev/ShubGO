@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShubGO Web — приём и отправка файлов</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b1020; --card:#141b31; --accent:#5b8cff; --accent2:#36d6a4; --text:#e8ecf7; --muted:#8c96b3; --warn:#ffb84d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: radial-gradient(1200px 600px at 20% -10%, #1b2a5c 0%, var(--bg) 55%); color: var(--text); min-height: 100vh; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .logo { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, var(--accent), var(--accent2)); display: grid; place-items: center; font-weight: 800; font-size: 20px; color: #071022; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .card { background: rgba(20,27,49,.86); border: 1px solid rgba(255,255,255,.07); border-radius: 20px; padding: 18px; backdrop-filter: blur(8px); margin-bottom: 16px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  a.btn, button.btn { border: 0; cursor: pointer; border-radius: 14px; padding: 12px 18px; font-size: 15px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+  .btn-primary { background: linear-gradient(135deg, var(--accent), #7a6bff); color: #fff; }
+  .btn-ghost { background: rgba(255,255,255,.08); color: var(--text); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  ul.files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  ul.files li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.04); }
+  .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fsize { color: var(--muted); font-size: 13px; flex: none; }
+  .empty { color: var(--muted); text-align: center; padding: 28px 0; }
+  .status { margin-top: 12px; font-size: 14px; color: var(--muted); }
+  .bar { height: 10px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .15s linear; }
+  .bar.indeterminate > i { width: 35%; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+  .progress-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 8px; gap: 8px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(54,214,164,.14); color: var(--accent2); border: 1px solid rgba(54,214,164,.25); }
+  .badge.off { background: rgba(255,255,255,.05); color: var(--muted); border-color: rgba(255,255,255,.08); }
+  .drop { border: 2px dashed rgba(255,255,255,.18); border-radius: 16px; padding: 22px; text-align: center; color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop.over { border-color: var(--accent2); background: rgba(54,214,164,.08); color: var(--text); }
+  .hidden { display: none; }
+  .pct { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">S</div>
+    <div>
+      <h1 id="session">ShubGO Web</h1>
+      <div class="sub">Файлы передаются напрямую, без облака</div>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="actions">
+      <button id="zip" class="btn btn-primary" disabled>Скачать всё одним ZIP</button>
+    </div>
+    <ul id="files" class="files"></ul>
+    <div id="empty" class="empty">Загрузка списка файлов…</div>
+    <div id="status" class="status"></div>
+  </section>
+
+  <section class="card" id="progressCard" hidden>
+    <h2 id="progressTitle">Передача</h2>
+    <div class="bar" id="progressBar"><i id="progressFill"></i></div>
+    <div class="progress-row">
+      <span id="progressFile">…</span>
+      <span class="pct" id="progressPct">0%</span>
+    </div>
+    <div class="progress-row">
+      <span id="progressBytes"></span>
+      <span id="progressSpeed"></span>
+    </div>
+    <div class="badges" id="badges">
+      <span class="badge off" id="badgeLock">Web Locks: ждём</span>
+      <span class="badge off" id="badgeWake">Wake Lock: ждём</span>
+      <span class="badge off" id="badgeMedia">Media Session: ждём</span>
+    </div>
+  </section>
+
+  <section class="card" id="senderCard" hidden>
+    <h2>Прогресс на телефоне</h2>
+    <div class="bar" id="senderBar"><i id="senderFill"></i></div>
+    <div class="progress-row">
+      <span id="senderFile">…</span>
+      <span class="pct" id="senderPct">0%</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Загрузить файлы на телефон</h2>
+    <div class="drop" id="drop">Перетащите файлы сюда или нажмите, чтобы выбрать</div>
+    <input type="file" id="uploadInput" class="hidden" multiple>
+    <div class="status" id="uploadStatus"></div>
+  </section>
+</main>
+<script>
+(() => {
+  'use strict';
+  const base = location.pathname.replace(/\/$/, '');
+  const CHUNK = 4 * 1024 * 1024; // 4 МБ
+  const LOCKS_NAME = 'shubgo-web-transfer';
+  const fmt = (n) => n < 1024 ? n + ' Б' : n < 1048576 ? (n / 1024).toFixed(1) + ' КБ'
+    : n < 1073741824 ? (n / 1048576).toFixed(1) + ' МБ' : (n / 1073741824).toFixed(2) + ' ГБ';
+
+  const $ = (id) => document.getElementById(id);
+  const filesEl = $('files'), emptyEl = $('empty'), zipBtn = $('zip'), statusEl = $('status');
+  const sessionEl = $('session');
+  const progressCard = $('progressCard'), progressTitle = $('progressTitle');
+  const progressFill = $('progressFill'), progressBar = $('progressBar');
+  const progressFile = $('progressFile'), progressPct = $('progressPct');
+  const progressBytes = $('progressBytes'), progressSpeed = $('progressSpeed');
+  const badgeLock = $('badgeLock'), badgeWake = $('badgeWake'), badgeMedia = $('badgeMedia');
+  const senderCard = $('senderCard'), senderFill = $('senderFill');
+  const senderFile = $('senderFile'), senderPct = $('senderPct');
+  const drop = $('drop'), uploadInput = $('uploadInput'), uploadStatus = $('uploadStatus');
+
+  let manifest = { files: [], session_name: 'ShubGO Web', zip_available: false };
+  let busy = false;
+
+  // ------------------------------------------------------------------
+  // Anti-Kill: Media Session API + Web Locks API + Screen Wake Lock API
+  // ------------------------------------------------------------------
+  const keepAlive = { started: false, audio: null, audioUrl: null, wakeLock: null };
+
+  function makeSilentWavUrl() {
+    const sampleRate = 8000, seconds = 1, samples = sampleRate * seconds;
+    const buffer = new ArrayBuffer(44 + samples);
+    const view = new DataView(buffer);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, 'RIFF'); view.setUint32(4, 36 + samples, true); writeStr(8, 'WAVE');
+    writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate, true);
+    view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+    writeStr(36, 'data'); view.setUint32(40, samples, true);
+    for (let i = 0; i < samples; i++) view.setUint8(44 + i, 128);
+    return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+  }
+
+  async function acquireWakeLock() {
+    try {
+      if (!('wakeLock' in navigator) || keepAlive.wakeLock) return;
+      keepAlive.wakeLock = await navigator.wakeLock.request('screen');
+      badgeWake.textContent = 'Wake Lock: активен';
+      badgeWake.classList.remove('off');
+      keepAlive.wakeLock.addEventListener('release', () => {
+        keepAlive.wakeLock = null;
+        badgeWake.textContent = 'Wake Lock: освобождён';
+        badgeWake.classList.add('off');
+      });
+    } catch (_) {}
+  }
+
+  async function startAntiKill() {
+    if (keepAlive.started) return;
+    keepAlive.started = true;
+    // 1. Media Session API: looped silent audio + notification in the Android shade.
+    try {
+      if (!keepAlive.audio) {
+        keepAlive.audioUrl = makeSilentWavUrl();
+        const audio = new Audio(keepAlive.audioUrl);
+        audio.loop = true;
+        audio.volume = 0;
+        audio.setAttribute('playsinline', '');
+        keepAlive.audio = audio;
+      }
+      await keepAlive.audio.play();
+    } catch (_) {}
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: 'ShubGO — передача файлов',
+          artist: 'Идёт передача файлов рядом',
+          album: 'ShubGO Web',
+        });
+        navigator.mediaSession.playbackState = 'playing';
+        const noop = () => {};
+        ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'previoustrack', 'nexttrack']
+          .forEach((action) => { try { navigator.mediaSession.setActionHandler(action, noop); } catch (_) {} });
+        badgeMedia.textContent = 'Media Session: активен';
+        badgeMedia.classList.remove('off');
+      } catch (_) {}
+    }
+    // 2. Screen Wake Lock API.
+    await acquireWakeLock();
+    updateLockBadge(false);
+  }
+
+  function updateMediaProgress(done, total) {
+    if (!('mediaSession' in navigator) || !total) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: Math.max(1, total / 1000),
+        position: Math.min(done, total) / 1000,
+        playbackRate: 1,
+      });
+    } catch (_) {}
+  }
+
+  function updateLockBadge(held) {
+    badgeLock.textContent = held ? 'Web Locks: удерживаем вкладку' : 'Web Locks: ожидание';
+    badgeLock.classList.toggle('off', !held);
+  }
+
+  /** Runs `task` while holding a Web Lock so the tab is protected from being frozen. */
+  async function withTransferLock(task) {
+    if (navigator.locks && navigator.locks.request) {
+      return navigator.locks.request(LOCKS_NAME, { mode: 'exclusive' }, async () => {
+        updateLockBadge(true);
+        try { return await task(); } finally { updateLockBadge(false); }
+      });
+    }
+    return task();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && keepAlive.started) {
+      acquireWakeLock();
+      if (keepAlive.audio) keepAlive.audio.play().catch(() => {});
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // UI: progress panel with smooth speed estimation
+  // ------------------------------------------------------------------
+  let progressState = { title: 'Передача', file: '', done: 0, total: 0, startedAt: 0 };
+  let speedTimer = null;
+
+  function showProgress(title) {
+    progressTitle.textContent = title;
+    progressCard.hidden = false;
+    progressState = { title, file: '', done: 0, total: 0, startedAt: performance.now() };
+    progressBar.classList.remove('indeterminate');
+    progressFill.style.width = '0%';
+    progressFile.textContent = '…';
+    progressPct.textContent = '0%';
+    progressBytes.textContent = '';
+    progressSpeed.textContent = '';
+    if (!speedTimer) {
+      speedTimer = setInterval(() => {
+        if (!progressState.startedAt) return;
+        const elapsed = (performance.now() - progressState.startedAt) / 1000;
+        if (elapsed > 0.3 && progressState.done > 0) {
+          const speed = progressState.done / elapsed;
+          progressSpeed.textContent = fmt(Math.round(speed)) + '/с';
+        }
+      }, 400);
+    }
+  }
+
+  function setProgress({ file, done, total, indeterminate }) {
+    progressState.file = file ?? progressState.file;
+    progressState.done = done ?? progressState.done;
+    progressState.total = total ?? progressState.total;
+    progressFile.textContent = progressState.file || '';
+    progressBytes.textContent = progressState.total > 0
+      ? fmt(progressState.done) + ' из ' + fmt(progressState.total)
+      : fmt(progressState.done);
+    if (indeterminate || !progressState.total) {
+      progressBar.classList.add('indeterminate');
+      progressFill.style.width = '35%';
+      progressPct.textContent = progressState.total ? Math.floor(100 * progressState.done / progressState.total) + '%' : '';
+    } else {
+      progressBar.classList.remove('indeterminate');
+      const pct = Math.max(0, Math.min(100, Math.floor(100 * progressState.done / progressState.total)));
+      progressFill.style.width = pct + '%';
+      progressPct.textContent = pct + '%';
+      updateMediaProgress(progressState.done, progressState.total);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // OPFS cache: download in 2–4 MiB chunks -> Blob + <a download> -> cleanup
+  // ------------------------------------------------------------------
+  async function getOpfsRoot() {
+    try {
+      if (navigator.storage && navigator.storage.getDirectory) {
+        return await navigator.storage.getDirectory();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name || 'file';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  async function downloadFileChunked(file) {
+    const root = await getOpfsRoot();
+    if (!root || !window.fetch || !window.ReadableStream) {
+      const a = document.createElement('a');
+      a.href = base + '/f/' + encodeURIComponent(file.id);
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+
+    showProgress('Скачивание файла');
+    setProgress({ file: file.name, done: 0, total: file.size });
+
+    const workName = '.shubgo-part-' + file.id + '-' + Date.now();
+    const handle = await root.getFileHandle(workName, { create: true });
+    const writable = await handle.createWritable();
+    let closed = false;
+    try {
+      let offset = 0;
+      while (offset < file.size) {
+        const end = Math.min(offset + CHUNK - 1, file.size - 1);
+        const res = await fetch(base + '/f/' + encodeURIComponent(file.id), {
+          headers: { Range: 'bytes=' + offset + '-' + end },
+          cache: 'no-store',
+        });
+        if (res.status !== 206 && !(res.status === 200 && offset === 0)) {
+          throw new Error('HTTP ' + res.status);
+        }
+        const reader = res.body.getReader();
+        let advanced = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength) {
+            await writable.write(value);
+            offset += value.byteLength;
+            advanced += value.byteLength;
+            setProgress({ file: file.name, done: offset, total: file.size });
+          }
+        }
+        if (!advanced) break;
+      }
+      await writable.close();
+      closed = true;
+      const blob = await handle.getFile();
+      saveBlob(blob, file.name);
+    } finally {
+      if (!closed) { try { await writable.close(); } catch (_) {} }
+      try { await root.removeEntry(workName); } catch (_) {}
+    }
+  }
+
+  async function downloadZip() {
+    const root = await getOpfsRoot();
+    if (!root || !window.fetch || !window.ReadableStream) {
+      location.href = base + '/download-all.zip';
+      return;
+    }
+    showProgress('Скачивание архива');
+    setProgress({ file: 'Архив ShubGO_Archive.zip', done: 0, total: 0, indeterminate: true });
+
+    const workName = '.shubgo-zip-' + Date.now() + '.part';
+    const handle = await root.getFileHandle(workName, { create: true });
+    const writable = await handle.createWritable();
+    let closed = false;
+    try {
+      const res = await fetch(base + '/download-all.zip', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const reader = res.body.getReader();
+      let done = 0;
+      for (;;) {
+        const { done: end, value } = await reader.read();
+        if (end) break;
+        if (value && value.byteLength) {
+          await writable.write(value);
+          done += value.byteLength;
+          setProgress({ file: 'Архив ShubGO_Archive.zip', done, total: 0, indeterminate: true });
+          progressBytes.textContent = fmt(done);
+        }
+      }
+      await writable.close();
+      closed = true;
+      const blob = await handle.getFile();
+      saveBlob(blob, 'ShubGO_Archive.zip');
+    } finally {
+      if (!closed) { try { await writable.close(); } catch (_) {} }
+      try { await root.removeEntry(workName); } catch (_) {}
+    }
+  }
+
+  async function runTransfer(task) {
+    if (busy) return;
+    busy = true;
+    zipBtn.disabled = true;
+    try {
+      await startAntiKill();
+      await withTransferLock(task);
+      statusEl.textContent = 'Готово — проверьте «Загрузки»';
+    } catch (e) {
+      statusEl.textContent = 'Ошибка: ' + (e && e.message ? e.message : e);
+    } finally {
+      busy = false;
+      zipBtn.disabled = !manifest.zip_available;
+      progressState.startedAt = 0;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Manifest
+  // ------------------------------------------------------------------
+  async function load() {
+    try {
+      const res = await fetch(base + '/api/manifest', { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.statusText);
+      const data = await res.json();
+      manifest = data;
+      sessionEl.textContent = data.session_name || 'ShubGO Web';
+      filesEl.innerHTML = '';
+      data.files.forEach((f) => {
+        const li = document.createElement('li');
+        const name = document.createElement('span');
+        name.className = 'fname';
+        name.textContent = f.name;
+        const right = document.createElement('span');
+        right.style.display = 'flex';
+        right.style.gap = '12px';
+        right.style.alignItems = 'center';
+        const size = document.createElement('span');
+        size.className = 'fsize';
+        size.textContent = fmt(f.size);
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-primary';
+        btn.style.padding = '8px 12px';
+        btn.style.fontSize = '13px';
+        btn.textContent = 'Скачать';
+        btn.addEventListener('click', () => runTransfer(() => downloadFileChunked(f)));
+        right.append(size, btn);
+        li.append(name, right);
+        filesEl.append(li);
+      });
+      emptyEl.style.display = data.files.length ? 'none' : 'block';
+      emptyEl.textContent = data.files.length ? '' : 'Файлов пока нет';
+      zipBtn.disabled = !data.zip_available || busy;
+    } catch (e) {
+      emptyEl.textContent = 'Не удалось загрузить список: ' + e.message;
+      statusEl.textContent = '';
+    }
+  }
+
+  zipBtn.addEventListener('click', () => runTransfer(downloadZip));
+
+  // ------------------------------------------------------------------
+  // WebSocket /ws: live sender progress
+  // ------------------------------------------------------------------
+  function connectWs() {
+    if (!('WebSocket' in window)) return;
+    let ws;
+    try {
+      const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      ws = new WebSocket(proto + location.host + '/ws');
+    } catch (_) {
+      return;
+    }
+    ws.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+      if (msg.type === 'progress') {
+        senderCard.hidden = false;
+        const total = msg.bytes_total || 0;
+        const done = msg.bytes_done || 0;
+        senderFile.textContent = (msg.file_name || 'Файлы') + (total ? ' · ' + fmt(total) : '');
+        const pct = total > 0 ? Math.max(0, Math.min(100, Math.floor(100 * done / total))) : 0;
+        senderFill.style.width = pct + '%';
+        senderPct.textContent = pct + '%';
+      } else if (msg.type === 'uploaded') {
+        uploadStatus.textContent = 'Получен файл на телефон: ' + msg.name + ' · ' + fmt(msg.size || 0);
+      }
+    };
+    ws.onclose = () => setTimeout(connectWs, 3000);
+    ws.onerror = () => { try { ws.close(); } catch (_) {} };
+  }
+
+  // ------------------------------------------------------------------
+  // Upload: POST /upload?name=... for PC / iPhone -> phone
+  // ------------------------------------------------------------------
+  function uploadOne(file) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', base + '/upload?name=' + encodeURIComponent(file.name));
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          uploadStatus.textContent = 'Отправка ' + file.name + ': ' + Math.floor(100 * e.loaded / e.total) + '%';
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.responseText);
+        else reject(new Error('HTTP ' + xhr.status));
+      };
+      xhr.onerror = () => reject(new Error('Сеть недоступна'));
+      xhr.send(file);
+    });
+  }
+
+  async function uploadFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    try {
+      await startAntiKill();
+      for (const f of files) {
+        uploadStatus.textContent = 'Отправка ' + f.name + '…';
+        await uploadOne(f);
+      }
+      uploadStatus.textContent = 'Отправлено файлов: ' + files.length;
+    } catch (e) {
+      uploadStatus.textContent = 'Ошибка загрузки: ' + (e && e.message ? e.message : e);
+    }
+  }
+
+  drop.addEventListener('click', () => uploadInput.click());
+  uploadInput.addEventListener('change', () => { uploadFiles(uploadInput.files); uploadInput.value = ''; });
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => {
+    e.preventDefault();
+    drop.classList.add('over');
+  }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => {
+    e.preventDefault();
+    drop.classList.remove('over');
+  }));
+  drop.addEventListener('drop', (e) => uploadFiles(e.dataTransfer && e.dataTransfer.files));
+
+  // Restart playback on any user gesture (autoplay policies).
+  document.addEventListener('pointerdown', () => {
+    if (keepAlive.started && keepAlive.audio) keepAlive.audio.play().catch(() => {});
+  }, { passive: true });
+
+  load();
+  connectWs();
+  setInterval(() => { if (!busy) load(); }, 4000);
+})();
+</script>
+</body>
+</html>
